@@ -64,7 +64,7 @@ declare main_pid=$$
 declare PADDING=""
 shelp_lines=(
   "硬件质量体检脚本"
-  "参数运行：bash <(curl -sL Hardware.Check.Place) [-d 测试目录] [-f] [-h] [-j] [-n] [-o 输出路径] [-p] [-D] [-F] [-S 章节] [-V]"
+  "参数运行：bash <(curl -sL https://raw.githubusercontent.com/PureBenchScript/HardwareQuality/refs/heads/master/hardware.sh) [-d 测试目录] [-f] [-h] [-j] [-n] [-o 输出路径] [-p] [-D] [-F] [-S 章节] [-V]"
   "            -d /path/to/testdir/           设置 fio 硬盘测试路径"
   "            -f                             报告不隐藏敏感信息"
   "            -h                             帮助信息"
@@ -113,8 +113,8 @@ init_text() {
   shead[title]="硬件质量体检报告："
   shead[title_lite]="IP 质量体检报告："
   shead[ver]="脚本版本：$script_version"
-  shead[bash]="bash <(curl -sL https://Check.Place) -H"
-  shead[git]="https://github.com/xykt/HardwareQuality"
+  shead[bash]="bash <(curl -sL https://raw.githubusercontent.com/PureBenchScript/HardwareQuality/refs/heads/master/hardware.sh)"
+  shead[git]="https://github.com/PureBenchScript/HardwareQuality"
   shead[time_raw]=$(TZ="Asia/Shanghai" date +"%Y-%m-%d %H:%M:%S CST")
   shead[time]="报告时间：${shead[time_raw]}"
   shead[ltitle]=18
