@@ -49,7 +49,6 @@ declare -A smark
 declare mode_no=0
 declare mode_yes=0
 declare mode_json=0
-declare mode_menu=0
 declare mode_disk=0
 declare mode_fast=0
 declare mode_fast_dep=" sysbench"
@@ -67,9 +66,7 @@ declare main_pid=$$
 declare PADDING=""
 shelp_lines=(
   "HARDWARE QUALITY CHECK SCRIPT IP质量体检脚本"
-  "Interactive Interface:  bash <(curl -sL Hardware.Check.Place) -EM"
-  "交互界面：              bash <(curl -sL Hardware.Check.Place) -M"
-  "Parameters 参数运行: bash <(curl -sL Hardware.Check.Place) [-d testdir] [-f] [-h] [-j] [-l language] [-n] [-o outputpath] [-p] [-x proxy] [-y] [-D] [-E] [-F] [-M] [-S chapters] [-V]"
+  "Parameters 参数运行: bash <(curl -sL Hardware.Check.Place) [-d testdir] [-f] [-h] [-j] [-l language] [-n] [-o outputpath] [-p] [-x proxy] [-y] [-D] [-E] [-F] [-S chapters] [-V]"
   "            -d /path/to/testdir/           Specify fio disk test directory            设置fio硬盘测试路径"
   "            -f                             No mask sensitive info on reports          报告不隐藏敏感信息"
   "            -h                             Help information                           帮助信息"
@@ -84,7 +81,6 @@ shelp_lines=(
   "            -D                             Disk mode                                  硬盘模式"
   "            -E                             Specify English Output                     指定英文输出"
   "            -F                             Fast mode with no benchmarks               快速检测模式不测试成绩"
-  "            -M                             Run with Interactive Interface             交互界面方式运行"
   "            -S 123456                      Skip sections by number                    跳过相应章节"
   "            -V                             Verbose mode to show benchmark details     深度模式：展示全部测试细节")
 shelp=$(printf "%s\n" "${shelp_lines[@]}")
@@ -4290,10 +4286,6 @@ get_opts() {
         mode_fast_dep=""
         shift
         ;;
-      -M)
-        mode_menu=1
-        shift
-        ;;
       -S)
         shift
         if [[ $# -gt 0 ]]; then
@@ -4314,14 +4306,6 @@ get_opts() {
       *) shift ;;
     esac
   done
-  if [[ $mode_menu -eq 1 ]]; then
-    if [[ $YY == "cn" ]]; then
-      eval "bash <(curl -sL https://Check.Place) -H"
-    else
-      eval "bash <(curl -sL https://Check.Place) -EH"
-    fi
-    exit 0
-  fi
   [[ $mode_disk -eq 1 ]] && mode_skip+="2345"
   [[ $mode_disk -eq 1 && $mode_skip == *"6"* ]] && ERRORcode=9
   [[ $mode_disk -eq 1 && $mode_fast -eq 1 ]] && ERRORcode=9
