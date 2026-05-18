@@ -59,7 +59,6 @@ declare -A sgpu
 declare -A smem
 declare -A sdisk
 declare -A smark
-declare -A stail
 declare mode_no=0
 declare mode_yes=0
 declare mode_json=0
@@ -94,7 +93,7 @@ shelp_lines=(
   "            -o /path/to/file.ansi          Output ANSI report to file                 输出ANSI报告至文件"
   "               /path/to/file.json          Output JSON result to file                 输出JSON结果至文件"
   "               /path/to/file.anyother      Output plain text report to file           输出纯文本报告至文件"
-  "            -p                             Privacy mode - no generate report link     隐私模式：不生成报告链接"
+  "            -p                             Privacy mode - skip public Geekbench runs   隐私模式：跳过公开 Geekbench 测试"
   "            -y                             Install dependencies without interupt      自动安装依赖"
   "            -D                             Disk mode                                  硬盘模式"
   "            -E                             Specify English Output                     指定英文输出"
@@ -282,17 +281,12 @@ set_language() {
       smark[title]="7. HQ Weighted Hardware Benchmark"
       smark[item]="Items:    "
       smark[mark]="Score:    "
-      smark[pct]="Ranking:  "
       smark[total]="Total"
       smark[mem]="Memory"
       smark[disk]="Disk"
       smark[ltotal]=5
       smark[lmem]=6
       smark[ldisk]=4
-      stail[stoday]="Hardware Checks Today: "
-      stail[stotal]="; Total: "
-      stail[thanks]=". Thanks for running xy scripts!"
-      stail[link]="${Font_I}Report Link: $Font_U"
       ;;
     "cn")
       swarn[1]="错误：不支持的参数！"
@@ -473,25 +467,15 @@ set_language() {
       smark[title]="七、HQ硬件加权评分"
       smark[item]="项目：    "
       smark[mark]="分数：    "
-      smark[pct]="排名：    "
       smark[total]="总 分"
       smark[mem]="内 存"
       smark[disk]="硬 盘"
       smark[ltotal]=5
       smark[lmem]=5
       smark[ldisk]=5
-      stail[stoday]="今日硬件检测量："
-      stail[stotal]="；总检测量："
-      stail[thanks]="。感谢使用xy系列脚本！"
-      stail[link]="$Font_I报告链接：$Font_U"
       ;;
     *) echo -ne "ERROR: Language not supported!" ;;
   esac
-}
-countRunTimes() {
-  local RunTimes=$(curl $CurlARG -s --max-time 10 "https://hits.xykt.de/hardware?action=hit" 2>&1)
-  stail[today]=$(echo "$RunTimes" | jq '.daily')
-  stail[total]=$(echo "$RunTimes" | jq '.total')
 }
 show_progress_bar() {
   show_progress_bar_ "$@" 1>&2
@@ -833,9 +817,6 @@ calc_padding() {
   else
     PADDING=""
   fi
-}
-kill_test() {
-  kill "$1" 2>/dev/null
 }
 detect_virt() {
   local dv_os dv_sdv dv_env1 _pn
@@ -3007,25 +2988,6 @@ get_mark() {
   done
   markinfo[total]="$total"
   markinfo[count]="$count"
-  local payload="{"
-  local first=1
-  for k in cpu gpu mem disk total; do
-    if [[ -n ${markinfo[$k]} ]]; then
-      [[ $first -eq 0 ]] && payload+=","
-      payload+="\"${k}_score\":${markinfo[$k]}"
-      first=0
-    fi
-  done
-  payload+="}"
-  local resp
-  resp=$(curl -fsS --max-time 10 -H "Content-Type: application/json" -d "$payload" https://mark.check.place 2>/dev/null) || return
-  for k in cpu gpu mem disk total; do
-    if [[ -n ${markinfo[$k]} ]]; then
-      local pct
-      pct=$(jq -r ".$k.percentile // empty" <<<"$resp")
-      [[ -n $pct ]] && markinfo["${k}_pct"]="$pct"
-    fi
-  done
 }
 show_os() {
   echo -ne "\r${sos[title]}\n"
@@ -4234,25 +4196,9 @@ show_mark() {
   echo -ne "$BOX$(_center9 "${markinfo[mem]:-N/A}")$RST"
   echo -ne "  $OP+$RST  "
   echo -ne "$BOX$(_center9 "${markinfo[disk]:-N/A}")$RST\n"
-  _fmt_pct() {
-    local v="${1:-N/A}"
-    [[ $v != "N/A" ]] && v="$v%"
-    echo "$v"
-  }
-  echo -ne "\r$Font_Cyan${smark[pct]}$RST"
-  echo -ne "$Font_Green$Font_B$(_center9 "$(_fmt_pct "${markinfo[total_pct]}")")"
-  echo -ne "     "
-  echo -ne "$(_center9 "$(_fmt_pct "${markinfo[cpu_pct]}")")"
-  echo -ne "     "
-  echo -ne "$(_center9 "$(_fmt_pct "${markinfo[gpu_pct]}")")"
-  echo -ne "     "
-  echo -ne "$(_center9 "$(_fmt_pct "${markinfo[mem_pct]}")")"
-  echo -ne "     "
-  echo -ne "$(_center9 "$(_fmt_pct "${markinfo[disk_pct]}")")$RST\n"
 }
 show_tail() {
   echo -ne "\r$(printf '%80s' | tr ' ' '=')\n"
-  echo -ne "\r$Font_I${stail[stoday]}${stail[today]}${stail[stotal]}${stail[total]}${stail[thanks]} $Font_Suffix\n"
   echo -e ""
 }
 get_opts() {
@@ -5223,11 +5169,6 @@ save_json() {
     --arg gpu "${markinfo[gpu]:-}" \
     --arg mem "${markinfo[mem]:-}" \
     --arg disk "${markinfo[disk]:-}" \
-    --arg total_pct "${markinfo[total_pct]:-}" \
-    --arg cpu_pct "${markinfo[cpu_pct]:-}" \
-    --arg gpu_pct "${markinfo[gpu_pct]:-}" \
-    --arg mem_pct "${markinfo[mem_pct]:-}" \
-    --arg disk_pct "${markinfo[disk_pct]:-}" \
     '
     def num($v):
       if ($v // "" | tostring | test("^[0-9]+(\\.[0-9]+)?$"))
@@ -5239,12 +5180,7 @@ save_json() {
       cpu:          num($cpu),
       gpu:          num($gpu),
       memory:       num($mem),
-      disk:         num($disk),
-      total_pct:    num($total_pct),
-      cpu_pct:      num($cpu_pct),
-      gpu_pct:      num($gpu_pct),
-      memory_pct:   num($mem_pct),
-      disk_pct:     num($disk_pct)
+      disk:         num($disk)
     }
     ' <<<"$_hwjson")"
 }
@@ -5263,15 +5199,14 @@ check_Hardware() {
     }'
   [[ $2 -eq 4 ]] && hide_ipv4 $IP
   [[ $2 -eq 6 ]] && hide_ipv6 $IP
-  countRunTimes
   get_virt
   [[ $mode_skip != *"1"* ]] && get_os
   [[ $mode_skip != *"2"* ]] && get_mb
   [[ $mode_skip != *"3"* ]] && get_cpu
   [[ $mode_skip != *"3"* && $mode_fast -eq 0 ]] && test_cpu_sysbench
-  [[ $mode_skip != *"3"* && $mode_fast -eq 0 && mode_privacy -eq 0 ]] && test_cpu_gb5
+  [[ $mode_skip != *"3"* && $mode_fast -eq 0 && $mode_privacy -eq 0 ]] && test_cpu_gb5
   [[ $mode_skip != *"4"* ]] && get_gpu
-  [[ $mode_skip != *"4"* && $mode_fast -eq 0 && mode_privacy -eq 0 ]] && test_gpu
+  [[ $mode_skip != *"4"* && $mode_fast -eq 0 && $mode_privacy -eq 0 ]] && test_gpu
   [[ $mode_skip != *"5"* ]] && get_mem
   [[ $mode_skip != *"5"* && $mode_fast -eq 0 ]] && test_mem
   [[ $mode_skip != *"6"* ]] && get_disk
@@ -5293,11 +5228,8 @@ check_Hardware() {
     [[ $mode_skip != *"7"* && $mode_fast != 1 && ($mode_skip != *3* || $mode_skip != *4* || $mode_skip != *5* || $mode_skip != *6*) ]] && show_mark
     show_tail
   )
-  local report_link=""
-  [[ mode_json -eq 1 || mode_output -eq 1 || mode_privacy -eq 0 ]] && save_json
-  [[ mode_privacy -eq 0 ]] && report_link=$(curl -$2 -s -X POST http://upload.check.place -d "type=hardware" --data-urlencode "json=$hwjson" --data-urlencode "content=$hw_report")
+  [[ mode_json -eq 1 || mode_output -eq 1 ]] && save_json
   [[ mode_json -eq 0 ]] && echo -ne "\r$hw_report\n"
-  [[ mode_json -eq 0 && mode_privacy -eq 0 && $report_link == *"https://Report.Check.Place/"* ]] && echo -ne "\r${stail[link]}$report_link$Font_Suffix\n"
   [[ mode_json -eq 1 ]] && echo -ne "\r$hwjson\n"
   echo -ne "\r\n"
   if [[ mode_output -eq 1 ]]; then
