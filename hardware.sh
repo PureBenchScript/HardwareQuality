@@ -23,8 +23,6 @@ Back_White="\033[47m"
 Font_Suffix="\033[0m"
 Font_LineClear="\033[2K"
 Font_LineUp="\033[1A"
-declare ADLines
-declare -A aad
 declare IP=""
 declare IPhide
 declare fullinfo=0
@@ -68,7 +66,6 @@ declare bar_pid
 declare ibar_step=0
 declare main_pid=$$
 declare PADDING=""
-declare rawgithub
 shelp_lines=(
   "HARDWARE QUALITY CHECK SCRIPT IP质量体检脚本"
   "Interactive Interface:  bash <(curl -sL Hardware.Check.Place) -EM"
@@ -723,19 +720,6 @@ install_geekbench5() {
 adaptoslocale() {
   local ifunicode=$(printf '\u2800')
   [[ ${#ifunicode} -gt 3 ]] && export LC_CTYPE=en_US.UTF-8 2>/dev/null
-}
-check_connectivity() {
-  local url="https://www.google.com/generate_204"
-  local timeout=2
-  local http_code
-  http_code=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout "$timeout" "$url" 2>/dev/null)
-  if [[ $http_code == "204" ]]; then
-    rawgithub="https://github.com/xykt/HardwareQuality/raw/"
-    return 0
-  else
-    rawgithub="https://testingcf.jsdelivr.net/gh/xykt/HardwareQuality@"
-    return 1
-  fi
 }
 get_ipv4() {
   local response
@@ -4348,73 +4332,6 @@ show_help() {
   echo -ne "\r$shelp\n"
   exit 0
 }
-show_ad() {
-  RANDOM=$(date +%s)
-  local -a ads=()
-  local i=1
-  while :; do
-    local content
-    content=$(curl -fsL --max-time 5 "${rawgithub}main/ref/ad$i.ans") || break
-    ads+=("$content")
-    ((i++))
-  done
-  ADLines=0
-  local adCount=${#ads[@]}
-  [[ $adCount -eq 0 ]] && return
-  local -a indices=()
-  for ((i = 1; i <= adCount; i++)); do indices+=("$i"); done
-  for ((i = adCount - 1; i > 0; i--)); do
-    local j=$((RANDOM % (i + 1)))
-    local tmp=${indices[i]}
-    indices[i]=${indices[j]}
-    indices[j]=$tmp
-  done
-  local -a aad
-  aad[0]=$(curl -sL --max-time 5 "${rawgithub}main/ref/sponsor.ans")
-  for ((i = 0; i < adCount; i++)); do
-    aad[${indices[i]}]="${ads[i]}"
-  done
-  local rows cols
-  if ! read rows cols < <(stty size 2>/dev/null); then cols=0; fi
-  print_pair() {
-    local left="$1" right="$2"
-    local -a L R
-    mapfile -t L <<<"$left"
-    mapfile -t R <<<"$right"
-    local i
-    for ((i = 0; i < 12; i++)); do
-      printf "%-72s$Font_Suffix     %-72s\n" "${L[i]}" "${R[i]}" 1>&2
-    done
-    ADLines=$((ADLines + 12))
-  }
-  print_block() {
-    echo "$1" 1>&2
-    ADLines=$((ADLines + 12))
-  }
-  if [[ $cols -ge 150 ]]; then
-    if ((adCount == 0)); then
-      print_block "${aad[0]}"
-    elif ((adCount % 2 == 1)); then
-      print_pair "${aad[0]}" "${aad[1]}"
-      local k
-      for ((k = 2; k <= adCount; k += 2)); do
-        print_pair "${aad[$k]}" "${aad[$((k + 1))]}"
-      done
-    else
-      print_block "${aad[0]}"
-      local k
-      for ((k = 1; k <= adCount; k += 2)); do
-        print_pair "${aad[$k]}" "${aad[$((k + 1))]}"
-      done
-    fi
-  else
-    echo "${aad[0]}" 1>&2
-    for ((i = 1; i <= adCount; i++)); do
-      echo "${aad[$i]}" 1>&2
-    done
-    ADLines=$(((adCount + 1) * 12))
-  fi
-}
 save_json() {
   _hwjson="$hwjson"
   hwjson="$(jq \
@@ -5203,10 +5120,6 @@ check_Hardware() {
   [[ $mode_skip != *"6"* && $mode_fast -eq 0 ]] && test_disk
   [[ $mode_skip != *"7"* && $mode_fast != 1 && ($mode_skip != *3* || $mode_skip != *4* || $mode_skip != *5* || $mode_skip != *6*) ]] && get_mark
   echo -ne "$Font_LineClear" 1>&2
-  for ((i = 0; i < ADLines; i++)); do
-    echo -ne "$Font_LineUp" 1>&2
-    echo -ne "$Font_LineClear" 1>&2
-  done
   local hw_report=$(
     show_head
     [[ $mode_skip != *"1"* ]] && show_os
@@ -5235,7 +5148,6 @@ check_Hardware() {
   fi
 }
 adaptoslocale
-check_connectivity
 get_ipv4
 get_ipv6
 [[ -n $NQENV ]] && eval "$NQENV"
@@ -5247,7 +5159,6 @@ if [[ $ERRORcode -ne 0 ]]; then
   exit $ERRORcode
 fi
 clear
-show_ad
 if [[ -n $IPV4 ]]; then
   check_Hardware "$IPV4" 4
 else
