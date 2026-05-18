@@ -22,7 +22,6 @@ Back_Cyan="\033[46m"
 Back_White="\033[47m"
 Font_Suffix="\033[0m"
 Font_LineClear="\033[2K"
-Font_LineUp="\033[1A"
 declare IP=""
 declare IPhide
 declare fullinfo=0
@@ -5158,7 +5157,6 @@ if [[ $ERRORcode -ne 0 ]]; then
   echo -ne "\r$Font_B$Font_Red${swarn[$ERRORcode]}$Font_Suffix\n"
   exit $ERRORcode
 fi
-clear
 if [[ -n $IPV4 ]]; then
   check_Hardware "$IPV4" 4
 else
