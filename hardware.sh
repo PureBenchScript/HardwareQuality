@@ -1,15 +1,5 @@
 #!/bin/bash
 script_version="v2026-03-05"
-check_bash() {
-  current_bash_version=$(bash --version | head -n 1 | awk -F ' ' '{for (i=1; i<=NF; i++) if ($i ~ /^[0-9]+\.[0-9]+\.[0-9]+/) {print $i; exit}}' | cut -d . -f 1)
-  if [ "$current_bash_version" = "0" ] || [ "$current_bash_version" = "1" ] || [ "$current_bash_version" = "2" ] || [ "$current_bash_version" = "3" ]; then
-    echo "ERROR: Bash version is lower than 4.0!"
-    echo "Tips: Run the following script to automatically upgrade Bash."
-    echo "bash <(curl -sL https://raw.githubusercontent.com/xykt/HardwareQuality/main/ref/upgrade_bash.sh)"
-    exit 0
-  fi
-}
-check_bash
 Font_B="\033[1m"
 Font_D="\033[2m"
 Font_I="\033[3m"
