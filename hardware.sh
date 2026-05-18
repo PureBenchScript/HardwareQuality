@@ -46,17 +46,16 @@ declare -A smem
 declare -A sdisk
 declare -A smark
 declare mode_no=0
-declare mode_yes=0
 declare mode_json=0
 declare mode_disk=0
 declare mode_fast=0
-declare mode_fast_dep=" sysbench"
 declare mode_skip=""
 declare mode_output=0
 declare mode_privacy=0
 declare mode_verbose=0
 declare outputfile=""
 declare workdir="$PWD"
+declare geekbench_tmpdir=""
 declare hwjson
 declare ibar=0
 declare bar_pid
@@ -65,17 +64,16 @@ declare main_pid=$$
 declare PADDING=""
 shelp_lines=(
   "硬件质量体检脚本"
-  "参数运行：bash <(curl -sL Hardware.Check.Place) [-d 测试目录] [-f] [-h] [-j] [-n] [-o 输出路径] [-p] [-y] [-D] [-F] [-S 章节] [-V]"
+  "参数运行：bash <(curl -sL Hardware.Check.Place) [-d 测试目录] [-f] [-h] [-j] [-n] [-o 输出路径] [-p] [-D] [-F] [-S 章节] [-V]"
   "            -d /path/to/testdir/           设置 fio 硬盘测试路径"
   "            -f                             报告不隐藏敏感信息"
   "            -h                             帮助信息"
   "            -j                             JSON 输出"
-  "            -n                             跳过系统检测及依赖安装"
+  "            -n                             跳过依赖检查"
   "            -o /path/to/file.ansi          输出 ANSI 报告至文件"
   "               /path/to/file.json          输出 JSON 结果至文件"
   "               /path/to/file.anyother      输出纯文本报告至文件"
   "            -p                             隐私模式：跳过公开 Geekbench 测试"
-  "            -y                             自动安装依赖"
   "            -D                             硬盘模式"
   "            -F                             快速检测模式，不测试成绩"
   "            -S 123456                      跳过相应章节"
@@ -83,7 +81,6 @@ shelp_lines=(
 shelp=$(printf "%s\n" "${shelp_lines[@]}")
 init_text() {
   swarn[1]="错误：不支持的参数！"
-  swarn[3]="错误：未安装依赖程序，请以 root 执行此脚本，或者安装 sudo 命令！"
   swarn[9]="错误：不允许跳过所有功能！"
   swarn[10]="错误：输出文件已存在！"
   swarn[11]="错误：输出文件不可写！"
@@ -311,214 +308,82 @@ show_progress_bar_() {
 kill_progress_bar() {
   kill "$bar_pid" 2>/dev/null && echo -ne "\r"
 }
-install_dependencies() {
-  local is_dep=1
-  local is_geekbench5=1
+check_dependencies() {
   local is_darwin=0
+  local -a required_deps=()
+  local -a missing_deps=()
+  local dep
   [[ "$(uname)" == "Darwin" ]] && is_darwin=1
-  if ! tar --version >/dev/null 2>&1 || ! jq --version >/dev/null 2>&1 || ! curl --version >/dev/null 2>&1 || ! bc --version >/dev/null 2>&1 || (! dmidecode --version >/dev/null 2>&1 && [ "$is_darwin" -eq 0 ]) || (! sensors --version >/dev/null 2>&1 && [ "$is_darwin" -eq 0 ]) || (! lspci --version >/dev/null 2>&1 && [ "$is_darwin" -eq 0 ]) || (! lscpu --version >/dev/null 2>&1 && [ "$is_darwin" -eq 0 ]) || ! smartctl --version >/dev/null 2>&1 || ! fio --version >/dev/null 2>&1 || (! sysbench --version >/dev/null 2>&1 && [ "${mode_fast:-0}" -eq 0 ]); then
-    is_dep=0
+
+  required_deps=(tar jq curl bc smartctl fio)
+  if [[ $is_darwin -eq 0 ]]; then
+    required_deps+=(dmidecode sensors lspci lscpu)
   fi
-  if ! command -v geekbench5 >/dev/null 2>&1 && [[ ${mode_fast:-0} -eq 0 && ${mode_privacy:-0} -eq 0 ]]; then
-    is_geekbench5=0
+  if [[ $mode_fast -eq 0 ]]; then
+    required_deps+=(sysbench)
   fi
-  if [[ $is_dep -eq 0 || $is_geekbench5 -eq 0 ]]; then
-    echo -e "缺少必要依赖。"
-    [[ $is_dep -eq 0 ]] && echo -e "将使用系统包管理器安装 $Font_I${Font_Cyan}tar jq curl bc dmidecode sensors pciutils util-linux smartmontools fio$mode_fast_dep$Font_Suffix。"
-    [[ $is_geekbench5 -eq 0 ]] && echo -e "将从 ${Font_B}Geekbench.com$Font_Suffix 下载 $Font_I${Font_Cyan}Geekbench5$Font_Suffix 并安装到 /usr/local/bin。"
-    if [[ $mode_yes -eq 0 ]]; then
-      prompt=$(printf "是否继续？(${Font_Green}y$Font_Suffix/${Font_Red}n$Font_Suffix): ")
-      read -p "$prompt" choice
-      case "$choice" in
-        y | Y | yes | Yes | YES)
-          echo "继续执行脚本..."
-          ;;
-        n | N | no | No | NO)
-          echo "脚本已退出。"
-          exit 0
-          ;;
-        *)
-          echo "输入无效，脚本已退出。"
-          exit 1
-          ;;
-      esac
-    else
-      echo -e "检测到参数 $Font_Green-y$Font_Suffix，继续安装..."
-    fi
-    if [[ $is_dep -eq 0 ]]; then
-      if [ "$(uname)" == "Darwin" ]; then
-        install_packages "brew" "brew install" "no_sudo"
-      elif [ -f /etc/os-release ]; then
-        . /etc/os-release
-        if [ $(id -u) -ne 0 ] && ! command -v sudo >/dev/null 2>&1; then
-          ERRORcode=3
-        fi
-        case $ID in
-          ubuntu | debian | linuxmint)
-            install_packages "apt" "apt-get install -y"
-            ;;
-          rhel | centos | almalinux | rocky | anolis)
-            if
-              [ "$(echo $VERSION_ID | cut -d '.' -f1)" -ge 8 ]
-            then
-              install_packages "dnf" "dnf install -y"
-            else
-              install_packages "yum" "yum install -y"
-            fi
-            ;;
-          arch | manjaro)
-            install_packages "pacman" "pacman -S --noconfirm"
-            ;;
-          alpine)
-            install_packages "apk" "apk add"
-            ;;
-          fedora)
-            install_packages "dnf" "dnf install -y"
-            ;;
-          alinux)
-            install_packages "yum" "yum install -y"
-            ;;
-          suse | opensuse*)
-            install_packages "zypper" "zypper install -y"
-            ;;
-          void)
-            install_packages "xbps" "xbps-install -Sy"
-            ;;
-          *)
-            echo "不支持的发行版：$ID"
-            exit 1
-            ;;
-        esac
-      elif [ -n "$PREFIX" ]; then
-        install_packages "pkg" "pkg install"
-      else
-        echo "无法检测发行版：缺少 /etc/os-release。"
-        exit 1
-      fi
-    fi
-    if [[ $is_geekbench5 -eq 0 ]]; then
-      install_geekbench5
-    fi
+
+  for dep in "${required_deps[@]}"; do
+    command -v "$dep" >/dev/null 2>&1 || missing_deps+=("$dep")
+  done
+
+  if ((${#missing_deps[@]} > 0)); then
+    echo -e "${Font_B}${Font_Red}缺少必要依赖：${missing_deps[*]}${Font_Suffix}"
+    echo "脚本不会执行包管理器命令，请参考 README 的包管理器安装指南后重试。"
+    exit 1
+  fi
+
+  if [[ $mode_fast -eq 0 && $mode_privacy -eq 0 ]] && ! command -v geekbench5 >/dev/null 2>&1; then
+    install_geekbench5 || {
+      echo -e "${Font_Yellow}提示：未能准备 geekbench5，将跳过 Geekbench CPU/GPU 测试。${Font_Suffix}"
+      echo "如需 Geekbench 测试，请手动安装 geekbench5 并确保它在 PATH 中；或使用 -p / -F 跳过相关测试。"
+    }
   fi
 }
-install_packages() {
-  local package_manager=$1
-  local install_command=$2
-  local no_sudo=$3
-  if [ "$no_sudo" == "no_sudo" ] || [ $(id -u) -eq 0 ]; then
-    local usesudo=""
-  else
-    local usesudo="sudo"
-  fi
-  case $package_manager in
-    apt)
-      $usesudo apt update
-      $usesudo $install_command tar jq curl bc dmidecode lm-sensors pciutils util-linux smartmontools fio $mode_fast_dep
-      ;;
-    dnf | yum)
-      $usesudo $install_command epel-release
-      $usesudo $package_manager makecache
-      $usesudo $install_command tar jq curl bc dmidecode lm-sensors pciutils util-linux smartmontools fio $mode_fast_dep
-      ;;
-    pacman)
-      $usesudo pacman -Sy
-      $usesudo $install_command tar jq curl bc dmidecode lm-sensors pciutils util-linux smartmontools fio $mode_fast_dep
-      ;;
-    apk)
-      $usesudo apk update
-      $usesudo $install_command tar jq curl bc dmidecode lm-sensors pciutils util-linux smartmontools fio $mode_fast_dep
-      ;;
-    pkg)
-      $usesudo $package_manager update
-      $usesudo $package_manager $install_command tar jq curl bc dmidecode lm-sensors pciutils util-linux smartmontools fio $mode_fast_dep
-      ;;
-    brew)
-      eval "$(/opt/homebrew/bin/brew shellenv)"
-      $install_command tar jq curl bc smartmontools fio $mode_fast_dep
-      ;;
-    zypper)
-      $usesudo zypper refresh
-      $usesudo $install_command tar jq curl bc dmidecode sensors pciutils util-linux smartmontools fio $mode_fast_dep
-      ;;
-    xbps)
-      $usesudo xbps-install -Sy
-      $usesudo $install_command tar jq curl bc dmidecode lm-sensors pciutils util-linux smartmontools fio $mode_fast_dep
-      ;;
-  esac
+cleanup_geekbench5() {
+  [[ -n $geekbench_tmpdir && -d $geekbench_tmpdir ]] && rm -rf "$geekbench_tmpdir"
 }
 install_geekbench5() {
   local GB_VER="5.5.1"
   local GB_BASE_URL="https://cdn.geekbench.com"
-  local tmpdir arch pkg url
-  local usesudo=""
-  if [ "$(id -u)" -ne 0 ]; then
-    if command -v sudo >/dev/null 2>&1; then
-      usesudo="sudo"
-    else
-      echo "错误：安装 Geekbench5 需要 root 权限。"
-      return 1
-    fi
-  fi
+  local pkg_arch pkg url tmpdir dst_dir
+
   case "$(uname -m)" in
     x86_64 | amd64 | i386 | i686)
-      arch="i386/amd64"
       pkg_arch="Linux"
       ;;
     aarch64 | arm64 | armv7l | armv6l)
-      arch="ARM"
       pkg_arch="LinuxARMPreview"
       ;;
     *)
-      echo "不支持的架构：$(uname -m)"
+      echo "不支持的 Geekbench 架构：$(uname -m)"
       return 1
       ;;
   esac
+
   pkg="Geekbench-$GB_VER-$pkg_arch.tar.gz"
   url="$GB_BASE_URL/$pkg"
-  echo "正在下载 Geekbench 5 ($arch) ..."
   tmpdir="$(mktemp -d)" || return 1
-  cleanup_local() {
-    if [[ -n $tmpdir ]]; then
-      rm -f "$tmpdir/$pkg" 2>/dev/null
-      rmdir "$tmpdir" 2>/dev/null
-    fi
-  }
-  on_int() {
-    cleanup_local
-    echo ""
-    exit 130
-  }
-  on_term() {
-    cleanup_local
-    echo ""
-    exit 143
-  }
-  trap cleanup_local RETURN
-  trap on_int INT
-  trap on_term TERM
+  geekbench_tmpdir="$tmpdir"
+  trap cleanup_geekbench5 EXIT
+
+  echo "正在准备临时 Geekbench 5 ..."
   if ! curl -L --fail -o "$tmpdir/$pkg" "$url"; then
     echo "下载 Geekbench5 失败。"
     return 1
   fi
-  if ! $usesudo tar -xf "$tmpdir/$pkg" -C /usr/local/bin; then
-    echo "解压 Geekbench5 到 /usr/local/bin 失败。"
+  if ! tar -xf "$tmpdir/$pkg" -C "$tmpdir"; then
+    echo "解压 Geekbench5 失败。"
     return 1
   fi
-  local dst_dir="/usr/local/bin/Geekbench-$GB_VER-$pkg_arch"
-  if [ ! -d "$dst_dir" ]; then
-    echo "解压后未找到 Geekbench 目录。"
+
+  dst_dir="$tmpdir/Geekbench-$GB_VER-$pkg_arch"
+  if [[ ! -x $dst_dir/geekbench5 ]]; then
+    echo "解压后未找到 geekbench5。"
     return 1
   fi
-  case "$(uname -m)" in
-    aarch64 | arm64)
-      rm -f "/usr/local/bin/Geekbench-$GB_VER-$pkg_arch/geekbench_armv7"
-      ;;
-    armv7l | armv6l) rm -f "/usr/local/bin/Geekbench-$GB_VER-$pkg_arch/geekbench_aarch64" ;;
-  esac
-  $usesudo chmod +x "$dst_dir/geekbench5"
-  if [ ! -e /usr/local/bin/geekbench5 ]; then
-    $usesudo ln -s "$dst_dir/geekbench5" /usr/local/bin/geekbench5
-  fi
+
+  export PATH="$dst_dir:$PATH"
 }
 adaptoslocale() {
   local ifunicode=$(printf '\u2800')
@@ -3994,7 +3859,7 @@ get_opts() {
         ERRORcode=1
         shift
         ;;
-      -[fhjnpyDFV]*)
+      -[fhjnpDFV]*)
         local opt="$1"
         shift
         for ((i = 1; i < ${#opt}; i++)); do
@@ -4071,17 +3936,12 @@ get_opts() {
         mode_privacy=1
         shift
         ;;
-      -y)
-        mode_yes=1
-        shift
-        ;;
       -D)
         mode_disk=1
         shift
         ;;
       -F)
         mode_fast=1
-        mode_fast_dep=""
         shift
         ;;
       -S)
@@ -4933,12 +4793,12 @@ get_ipv4
 get_ipv6
 [[ -n $NQENV ]] && eval "$NQENV"
 get_opts "$@"
-[[ mode_no -eq 0 ]] && install_dependencies 1>&2
 init_text
 if [[ $ERRORcode -ne 0 ]]; then
   echo -ne "\r$Font_B$Font_Red${swarn[$ERRORcode]}$Font_Suffix\n"
   exit $ERRORcode
 fi
+[[ $mode_no -eq 0 ]] && check_dependencies 1>&2
 if [[ -n $IPV4 ]]; then
   check_Hardware "$IPV4" 4
 else
