@@ -25,7 +25,6 @@ Font_LineClear="\033[2K"
 declare IP=""
 declare IPhide
 declare fullinfo=0
-declare YY="cn"
 declare IPV4
 declare IPV6
 declare ERRORcode=0
@@ -65,399 +64,208 @@ declare ibar_step=0
 declare main_pid=$$
 declare PADDING=""
 shelp_lines=(
-  "HARDWARE QUALITY CHECK SCRIPT IP质量体检脚本"
-  "Parameters 参数运行: bash <(curl -sL Hardware.Check.Place) [-d testdir] [-f] [-h] [-j] [-l language] [-n] [-o outputpath] [-p] [-x proxy] [-y] [-D] [-E] [-F] [-S chapters] [-V]"
-  "            -d /path/to/testdir/           Specify fio disk test directory            设置fio硬盘测试路径"
-  "            -f                             No mask sensitive info on reports          报告不隐藏敏感信息"
-  "            -h                             Help information                           帮助信息"
-  "            -j                             JSON output                                JSON输出"
-  "            -l cn|en|jp|es|de|fr|ru|pt     Specify script language                    指定报告语言"
-  "            -n                             No OS or dependencies check                跳过系统检测及依赖安装"
-  "            -o /path/to/file.ansi          Output ANSI report to file                 输出ANSI报告至文件"
-  "               /path/to/file.json          Output JSON result to file                 输出JSON结果至文件"
-  "               /path/to/file.anyother      Output plain text report to file           输出纯文本报告至文件"
-  "            -p                             Privacy mode - skip public Geekbench runs   隐私模式：跳过公开 Geekbench 测试"
-  "            -y                             Install dependencies without interupt      自动安装依赖"
-  "            -D                             Disk mode                                  硬盘模式"
-  "            -E                             Specify English Output                     指定英文输出"
-  "            -F                             Fast mode with no benchmarks               快速检测模式不测试成绩"
-  "            -S 123456                      Skip sections by number                    跳过相应章节"
-  "            -V                             Verbose mode to show benchmark details     深度模式：展示全部测试细节")
+  "硬件质量体检脚本"
+  "参数运行：bash <(curl -sL Hardware.Check.Place) [-d 测试目录] [-f] [-h] [-j] [-n] [-o 输出路径] [-p] [-y] [-D] [-F] [-S 章节] [-V]"
+  "            -d /path/to/testdir/           设置 fio 硬盘测试路径"
+  "            -f                             报告不隐藏敏感信息"
+  "            -h                             帮助信息"
+  "            -j                             JSON 输出"
+  "            -n                             跳过系统检测及依赖安装"
+  "            -o /path/to/file.ansi          输出 ANSI 报告至文件"
+  "               /path/to/file.json          输出 JSON 结果至文件"
+  "               /path/to/file.anyother      输出纯文本报告至文件"
+  "            -p                             隐私模式：跳过公开 Geekbench 测试"
+  "            -y                             自动安装依赖"
+  "            -D                             硬盘模式"
+  "            -F                             快速检测模式，不测试成绩"
+  "            -S 123456                      跳过相应章节"
+  "            -V                             深度模式：展示全部测试细节")
 shelp=$(printf "%s\n" "${shelp_lines[@]}")
-set_language() {
-  case "$YY" in
-    "en")
-      swarn[1]="ERROR: Unsupported parameters!"
-      swarn[3]="ERROR: Dependent programs are missing. Please run as root or install sudo!"
-      swarn[9]="ERROR: It is not allowed to skip all funcions!"
-      swarn[10]="ERROR: Output file already exist!"
-      swarn[11]="ERROR: Output file is not writable!"
-      swarn[12]="ERROR: Test directory is not exist!"
-      swarn[13]="ERROR: Test directory is not readable or writable!"
-      sinfo[virt]="Detecting Virtualization Information "
-      sinfo[os]="Detecting OS Information "
-      sinfo[mb]="Detecting Matherboard Information "
-      sinfo[cpu]="Detecting CPU Information "
-      sinfo[cpubench]="Sysbench CPU Running Test "
-      sinfo[cpumark]="Geekbench5 CPU "
-      sinfo[gpu]="Detecting Graphic Information "
-      sinfo[gpumark]="Geekbench5 GPU "
-      sinfo[mem]="Detecting Memory Information "
-      sinfo[membench]="Sysbench Memory Running Test "
-      sinfo[disk]="Detecting Disk Information "
-      sinfo[fio]="Fio Test "
-      sinfo[lvirt]=37
-      sinfo[los]=25
-      sinfo[lmb]=34
-      sinfo[lcpu]=26
-      sinfo[lcpubench]=26
-      sinfo[lcpumark]=15
-      sinfo[lgpu]=30
-      sinfo[lgpumark]=15
-      sinfo[lmem]=29
-      sinfo[lmembench]=29
-      sinfo[ldisk]=27
-      sinfo[lfio]=9
-      shead[title]="HARDWARE QUALITY CHECK REPORT: "
-      shead[ver]="Version: $script_version"
-      shead[bash]="bash <(curl -sL https://Check.Place) -EH"
-      shead[git]="https://github.com/xykt/HardwareQuality"
-      shead[time_raw]=$(date -u +"%Y-%m-%d %H:%M:%S UTC")
-      shead[time]="Report Time: ${shead[time_raw]}"
-      shead[ltitle]=31
-      shead[ptime]=$(printf '%11s' '')
-      sos[docker]="Docker container"
-      sos[podman]="Podman container"
-      sos[lxc]="LXC container"
-      sos["lxc-libvirt"]="LXC (libvirt) container"
-      sos["systemd-nspawn"]="systemd-nspawn container"
-      sos[openvz]="OpenVZ container"
-      sos[rkt]="rkt container"
-      sos[proot]="proot container"
-      sos[pouch]="Pouch container"
-      sos[kvm]="KVM virtual machine"
-      sos[qemu]="QEMU virtual machine"
-      sos[amazon]="Amazon EC2 (Nitro/KVM)"
-      sos[vmware]="VMware virtual machine"
-      sos[microsoft]="Hyper-V virtual machine"
-      sos[xen]="Xen virtual machine"
-      sos[oracle]="VirtualBox virtual machine"
-      sos[parallels]="Parallels virtual machine"
-      sos[bhve]="bhyve virtual machine"
-      sos[uml]="User-Mode Linux"
-      sos[bochs]="Bochs emulator"
-      sos[zvm]="IBM z/VM"
-      sos[powervm]="IBM PowerVM"
-      sos[qnx]="QNX hypervisor"
-      sos[acrn]="ACRN hypervisor"
-      sos[apple]="Apple virtualization framework"
-      sos[sre]="LMHS SRE hypervisor"
-      sos[google]="Google Compute Engine"
-      sos[wsl]="Windows Subsystem for Linux (WSL)"
-      sos["virtual-machine"]="Virtual machine"
-      sos["physical-machine"]="Physical machine"
-      sos[unknown]="Unknown environment"
-      sos[title]="1. Operating System Information"
-      sos[virt]="Virt type:             "
-      sos[arch]="Architecture:          "
-      sos[os]="OS / Kernel:           "
-      sos[uptime]="Uptime:                "
-      sos[load]="Load:                  "
-      sos[status]="Processes:             "
-      sos[loc]="Regional setting:      "
-      sos[d]="days"
-      sos[h]="hours"
-      sos[m]="minutes"
-      sos[q]=", "
-      sos[user]="Users"
-      sos[proc]="Procs"
-      sos[svc]="Run/All services"
-      smb[title]="2. Motherboard Information"
-      smb[mb]="MB:       "
-      smb[bios]="BIOS:     "
-      smb[chip]="Chipset:  "
-      smb[audio]="Audio:    "
-      smb[net]="Ethernet: "
-      smb[ver]="Ver:"
-      smb[s]=""
-      scpu[title]="3. CPU Review"
-      scpu[cpu]="CPU:      "
-      scpu[cache]="Cache:    "
-      scpu[flag]="Features: "
-      scpu[temp]="Temp:     "
-      scpu[sysbench]="Sysbench: "
-      scpu[base]="GB5 Base: "
-      scpu[single]="Single:   "
-      scpu[multi]="Multi:    "
-      scpu[url]="Details:  "
-      scpu[singlet]="Single Thread"
-      scpu[multit]="Multi Threads"
-      scpu[num]=""
-      scpu[step]="Step "
-      scpu[gen]=" Gen"
-      scpu[core]=" Core"
-      scpu[thread]=" Thread"
-      scpu[limit1]=" Limit "
-      scpu[limit2]=" Procs"
-      scpu[usage]="Usage "
-      scpu[min]="Idle "
-      scpu[max]="Load "
-      scpu[lnum]=0
-      scpu[lstep]=0
-      scpu[lgen]=0
-      scpu[lcore]=0
-      scpu[lthread]=0
-      scpu[llimit]=0
-      scpu[lusage]=0
-      sgpu[title]="4. GPU Review"
-      sgpu[gpu]="Graphics: "
-      sgpu[ft]="Features: "
-      sgpu[temp]="Temp:     "
-      sgpu[base]="GB5Base:  "
-      sgpu[score]="GB5Score: "
-      sgpu[url]="Details:  "
-      sgpu[1]="Discrete"
-      sgpu[0]="Integrated"
-      sgpu[driver]="Driver"
-      sgpu[min]="Idle "
-      sgpu[max]="Load "
-      smem[title]="5. Memory Review"
-      smem[mem]="Memory:   "
-      smem[swap]="Swap:     "
-      smem[reuse]="Overcmmt: "
-      smem[nb]="Neighbor: "
-      smem[sysbench]="Sysbench: "
-      smem[total]="Total"
-      smem[used]="Used"
-      smem[avail]="Available"
-      smem[balloon]="Balloon"
-      smem[ksm]="KSM Reuse"
-      smem[nbnum]="Containers"
-      smem[read]="Read"
-      smem[write]="Write"
-      smem[lat]="Latency"
-      smem[ltotal]=0
-      sdisk[title]="6. Disk Review"
-      sdisk[disk]="Disks:    "
-      sdisk[dir]="Test Dev: "
-      sdisk[fio]="Fio Test: "
-      sdisk[crystal]="Crystal:  "
-      sdisk[atto]="ATTO:     "
-      sdisk[read]="Read:     "
-      sdisk[write]="Write:    "
-      sdisk[count]="Count "
-      sdisk[total]="Total "
-      sdisk[used]="Used "
-      sdisk[avail]="Available "
-      sdisk[po]="PwrOn "
-      sdisk[times]=""
-      sdisk[lf]="Lf"
-      sdisk[sp]="Sp"
-      sdisk[lcount]=0
-      sdisk[ltotal]=0
-      sdisk[lused]=0
-      sdisk[lavail]=0
-      sdisk[lpo]=0
-      sdisk[llf]=0
-      sdisk[lsp]=0
-      smark[title]="7. HQ Weighted Hardware Benchmark"
-      smark[item]="Items:    "
-      smark[mark]="Score:    "
-      smark[total]="Total"
-      smark[mem]="Memory"
-      smark[disk]="Disk"
-      smark[ltotal]=5
-      smark[lmem]=6
-      smark[ldisk]=4
-      ;;
-    "cn")
-      swarn[1]="错误：不支持的参数！"
-      swarn[3]="错误：未安装依赖程序，请以root执行此脚本，或者安装sudo命令！"
-      swarn[9]="错误: 不允许跳过所有功能！"
-      swarn[10]="错误：输出文件已存在！"
-      swarn[11]="错误：输出文件不可写！"
-      swarn[12]="错误：测试目录不存在！"
-      swarn[13]="错误：测试目录不可读写！"
-      sinfo[virt]="正在获取虚拟化信息"
-      sinfo[os]="正在获取操作系统信息"
-      sinfo[mb]="正在获取主板信息"
-      sinfo[cpu]="正在获取CPU信息"
-      sinfo[cpubench]="Sysbench CPU测试 "
-      sinfo[cpumark]="Geekbench5 CPU "
-      sinfo[gpu]="正在获取显卡信息"
-      sinfo[gpumark]="Geekbench5 GPU "
-      sinfo[mem]="正在获取内存信息"
-      sinfo[membench]="Sysbench 内存测试 "
-      sinfo[disk]="正在获取硬盘信息"
-      sinfo[fio]="Fio测试 "
-      sinfo[lvirt]=18
-      sinfo[los]=20
-      sinfo[lmb]=16
-      sinfo[lcpu]=15
-      sinfo[lcpubench]=17
-      sinfo[lcpumark]=15
-      sinfo[lgpu]=16
-      sinfo[lgpumark]=15
-      sinfo[lmem]=16
-      sinfo[lmembench]=18
-      sinfo[ldisk]=16
-      sinfo[lfio]=8
-      shead[title]="硬件质量体检报告："
-      shead[title_lite]="IP质量体检报告(Lite)："
-      shead[ver]="脚本版本：$script_version"
-      shead[bash]="bash <(curl -sL https://Check.Place) -H"
-      shead[git]="https://github.com/xykt/HardwareQuality"
-      shead[time_raw]=$(TZ="Asia/Shanghai" date +"%Y-%m-%d %H:%M:%S CST")
-      shead[time]="报告时间：${shead[time_raw]}"
-      shead[ltitle]=18
-      shead[ptime]=$(printf '%12s' '')
-      sos[virt]="容器/虚拟化：          "
-      sos[arch]="架构：                 "
-      sos[os]="操作系统/内核：        "
-      sos[uptime]="运行时间：             "
-      sos[load]="负载：                 "
-      sos[status]="进程：                 "
-      sos[loc]="区域设置：             "
-      sos[docker]="Docker 容器"
-      sos[podman]="Podman 容器"
-      sos[lxc]="LXC 容器"
-      sos["lxc-libvirt"]="LXC(libvirt) 容器"
-      sos["systemd-nspawn"]="systemd-nspawn 容器"
-      sos[openvz]="OpenVZ 容器"
-      sos[rkt]="rkt 容器"
-      sos[proot]="proot 容器"
-      sos[pouch]="Pouch 容器"
-      sos[kvm]="KVM 虚拟机"
-      sos[qemu]="QEMU 虚拟机"
-      sos[amazon]="Amazon EC2（Nitro/KVM）"
-      sos[vmware]="VMware 虚拟机"
-      sos[microsoft]="Hyper-V 虚拟机"
-      sos[xen]="Xen 虚拟机"
-      sos[oracle]="VirtualBox 虚拟机"
-      sos[parallels]="Parallels 虚拟机"
-      sos[bhve]="bhyve 虚拟机"
-      sos[uml]="User-Mode Linux"
-      sos[bochs]="Bochs 模拟器"
-      sos[zvm]="IBM z/VM"
-      sos[powervm]="IBM PowerVM"
-      sos[qnx]="QNX Hypervisor"
-      sos[acrn]="ACRN Hypervisor"
-      sos[apple]="Apple Virtualization"
-      sos[sre]="LMHS SRE Hypervisor"
-      sos[google]="Google Compute Engine"
-      sos[wsl]="WSL（Windows Subsystem for Linux）"
-      sos["virtual-machine"]="虚拟机"
-      sos["physical-machine"]="物理机"
-      sos[unknown]="未知环境"
-      sos[title]="一、操作系统信息"
-      sos[d]="天"
-      sos[h]="小时"
-      sos[m]="分钟"
-      sos[q]="，"
-      sos[user]="用户"
-      sos[proc]="进程"
-      sos[svc]="活跃/总服务"
-      smb[title]="二、主板信息"
-      smb[mb]="主板：    "
-      smb[bios]="BIOS：    "
-      smb[chip]="芯片组：  "
-      smb[audio]="声卡：    "
-      smb[net]="网卡：    "
-      smb[ver]="版本"
-      smb[s]="个"
-      scpu[title]="三、CPU测评"
-      scpu[cpu]="CPU：     "
-      scpu[cache]="缓存：    "
-      scpu[flag]="指令集：  "
-      scpu[temp]="温度：    "
-      scpu[sysbench]="Sysbench："
-      scpu[geekbench]="GB5成绩： "
-      scpu[url]="详细结果："
-      scpu[singlet]="单线程"
-      scpu[multit]="多线程"
-      scpu[base]="GB5基准： "
-      scpu[single]="GB5单核： "
-      scpu[multi]="GB5多核： "
-      scpu[num]="颗"
-      scpu[step]="步进"
-      scpu[gen]="代"
-      scpu[core]="核心"
-      scpu[thread]="线程"
-      scpu[limit1]="限制"
-      scpu[limit2]="进程"
-      scpu[usage]="利用率"
-      scpu[min]="待机 "
-      scpu[max]="负载 "
-      scpu[lnum]=1
-      scpu[lstep]=2
-      scpu[lgen]=1
-      scpu[lcore]=2
-      scpu[lthread]=2
-      scpu[llimit]=4
-      scpu[lusage]=3
-      sgpu[title]="四、显卡测评"
-      sgpu[gpu]="显卡：    "
-      sgpu[ft]="特性：    "
-      sgpu[temp]="温度：    "
-      sgpu[base]="GB5基准： "
-      sgpu[score]="GB5成绩： "
-      sgpu[url]="详细结果："
-      sgpu[1]="独显"
-      sgpu[0]="集显"
-      sgpu[driver]="驱动程序"
-      sgpu[min]="待机 "
-      sgpu[max]="负载 "
-      smem[title]="五、内存测评"
-      smem[mem]="内存：    "
-      smem[swap]="交换：    "
-      smem[reuse]="超开指标："
-      smem[nb]="邻居数量："
-      smem[sysbench]="Sysbench："
-      smem[total]="总容量"
-      smem[used]="已用"
-      smem[avail]="可用"
-      smem[balloon]="气球回收"
-      smem[ksm]="KSM 复用"
-      smem[nbnum]="个容器"
-      smem[read]="读取"
-      smem[write]="写入"
-      smem[lat]="延迟"
-      smem[ltotal]=7
-      sdisk[title]="六、硬盘测评"
-      sdisk[disk]="硬盘：    "
-      sdisk[dir]="测试设备："
-      sdisk[fio]="Fio测试： "
-      sdisk[crystal]="Crystal： "
-      sdisk[atto]="ATTO：    "
-      sdisk[read]="读取：    "
-      sdisk[write]="写入：    "
-      sdisk[count]="数量 "
-      sdisk[total]="总容量 "
-      sdisk[used]="已用容量 "
-      sdisk[avail]="可用容量 "
-      sdisk[po]="通电"
-      sdisk[times]="次"
-      sdisk[lf]="寿"
-      sdisk[sp]="备"
-      sdisk[lcount]=2
-      sdisk[ltotal]=3
-      sdisk[lused]=4
-      sdisk[lavail]=4
-      sdisk[lpo]=3
-      sdisk[llf]=1
-      sdisk[lsp]=1
-      smark[title]="七、HQ硬件加权评分"
-      smark[item]="项目：    "
-      smark[mark]="分数：    "
-      smark[total]="总 分"
-      smark[mem]="内 存"
-      smark[disk]="硬 盘"
-      smark[ltotal]=5
-      smark[lmem]=5
-      smark[ldisk]=5
-      ;;
-    *) echo -ne "ERROR: Language not supported!" ;;
-  esac
+init_text() {
+  swarn[1]="错误：不支持的参数！"
+  swarn[3]="错误：未安装依赖程序，请以 root 执行此脚本，或者安装 sudo 命令！"
+  swarn[9]="错误：不允许跳过所有功能！"
+  swarn[10]="错误：输出文件已存在！"
+  swarn[11]="错误：输出文件不可写！"
+  swarn[12]="错误：测试目录不存在！"
+  swarn[13]="错误：测试目录不可读写！"
+  sinfo[virt]="正在获取虚拟化信息"
+  sinfo[os]="正在获取操作系统信息"
+  sinfo[mb]="正在获取主板信息"
+  sinfo[cpu]="正在获取 CPU 信息"
+  sinfo[cpubench]="Sysbench CPU 测试 "
+  sinfo[cpumark]="Geekbench5 CPU "
+  sinfo[gpu]="正在获取显卡信息"
+  sinfo[gpumark]="Geekbench5 GPU "
+  sinfo[mem]="正在获取内存信息"
+  sinfo[membench]="Sysbench 内存测试 "
+  sinfo[disk]="正在获取硬盘信息"
+  sinfo[fio]="Fio 测试 "
+  sinfo[lvirt]=18
+  sinfo[los]=20
+  sinfo[lmb]=16
+  sinfo[lcpu]=15
+  sinfo[lcpubench]=17
+  sinfo[lcpumark]=15
+  sinfo[lgpu]=16
+  sinfo[lgpumark]=15
+  sinfo[lmem]=16
+  sinfo[lmembench]=18
+  sinfo[ldisk]=16
+  sinfo[lfio]=8
+  shead[title]="硬件质量体检报告："
+  shead[title_lite]="IP 质量体检报告："
+  shead[ver]="脚本版本：$script_version"
+  shead[bash]="bash <(curl -sL https://Check.Place) -H"
+  shead[git]="https://github.com/xykt/HardwareQuality"
+  shead[time_raw]=$(TZ="Asia/Shanghai" date +"%Y-%m-%d %H:%M:%S CST")
+  shead[time]="报告时间：${shead[time_raw]}"
+  shead[ltitle]=18
+  shead[ptime]=$(printf '%12s' '')
+  sos[virt]="容器/虚拟化：          "
+  sos[arch]="架构：                 "
+  sos[os]="操作系统/内核：        "
+  sos[uptime]="运行时间：             "
+  sos[load]="负载：                 "
+  sos[status]="进程：                 "
+  sos[loc]="区域设置：             "
+  sos[docker]="Docker 容器"
+  sos[podman]="Podman 容器"
+  sos[lxc]="LXC 容器"
+  sos["lxc-libvirt"]="LXC(libvirt) 容器"
+  sos["systemd-nspawn"]="systemd-nspawn 容器"
+  sos[openvz]="OpenVZ 容器"
+  sos[rkt]="rkt 容器"
+  sos[proot]="proot 容器"
+  sos[pouch]="Pouch 容器"
+  sos[kvm]="KVM 虚拟机"
+  sos[qemu]="QEMU 虚拟机"
+  sos[amazon]="Amazon EC2（Nitro/KVM）"
+  sos[vmware]="VMware 虚拟机"
+  sos[microsoft]="Hyper-V 虚拟机"
+  sos[xen]="Xen 虚拟机"
+  sos[oracle]="VirtualBox 虚拟机"
+  sos[parallels]="Parallels 虚拟机"
+  sos[bhve]="bhyve 虚拟机"
+  sos[uml]="User-Mode Linux"
+  sos[bochs]="Bochs 模拟器"
+  sos[zvm]="IBM z/VM"
+  sos[powervm]="IBM PowerVM"
+  sos[qnx]="QNX Hypervisor"
+  sos[acrn]="ACRN Hypervisor"
+  sos[apple]="Apple Virtualization"
+  sos[sre]="LMHS SRE Hypervisor"
+  sos[google]="Google Compute Engine"
+  sos[wsl]="WSL（Windows Subsystem for Linux）"
+  sos["virtual-machine"]="虚拟机"
+  sos["physical-machine"]="物理机"
+  sos[unknown]="未知环境"
+  sos[title]="一、操作系统信息"
+  sos[d]="天"
+  sos[h]="小时"
+  sos[m]="分钟"
+  sos[q]="，"
+  sos[user]="用户"
+  sos[proc]="进程"
+  sos[svc]="活跃/总服务"
+  smb[title]="二、主板信息"
+  smb[mb]="主板：    "
+  smb[bios]="BIOS：    "
+  smb[chip]="芯片组：  "
+  smb[audio]="声卡：    "
+  smb[net]="网卡：    "
+  smb[ver]="版本"
+  smb[s]="个"
+  scpu[title]="三、CPU 测评"
+  scpu[cpu]="CPU：     "
+  scpu[cache]="缓存：    "
+  scpu[flag]="指令集：  "
+  scpu[temp]="温度：    "
+  scpu[sysbench]="Sysbench："
+  scpu[geekbench]="GB5 成绩： "
+  scpu[url]="详细结果："
+  scpu[singlet]="单线程"
+  scpu[multit]="多线程"
+  scpu[base]="GB5 基准： "
+  scpu[single]="GB5 单核： "
+  scpu[multi]="GB5 多核： "
+  scpu[num]="颗"
+  scpu[step]="步进"
+  scpu[gen]="代"
+  scpu[core]="核心"
+  scpu[thread]="线程"
+  scpu[limit1]="限制"
+  scpu[limit2]="进程"
+  scpu[usage]="利用率"
+  scpu[min]="待机 "
+  scpu[max]="负载 "
+  scpu[lnum]=1
+  scpu[lstep]=2
+  scpu[lgen]=1
+  scpu[lcore]=2
+  scpu[lthread]=2
+  scpu[llimit]=4
+  scpu[lusage]=3
+  sgpu[title]="四、显卡测评"
+  sgpu[gpu]="显卡：    "
+  sgpu[ft]="特性：    "
+  sgpu[temp]="温度：    "
+  sgpu[base]="GB5 基准： "
+  sgpu[score]="GB5 成绩： "
+  sgpu[url]="详细结果："
+  sgpu[1]="独显"
+  sgpu[0]="集显"
+  sgpu[driver]="驱动程序"
+  sgpu[min]="待机 "
+  sgpu[max]="负载 "
+  smem[title]="五、内存测评"
+  smem[mem]="内存：    "
+  smem[swap]="交换：    "
+  smem[reuse]="超开指标："
+  smem[nb]="邻居数量："
+  smem[sysbench]="Sysbench："
+  smem[total]="总容量"
+  smem[used]="已用"
+  smem[avail]="可用"
+  smem[balloon]="气球回收"
+  smem[ksm]="KSM 复用"
+  smem[nbnum]="个容器"
+  smem[read]="读取"
+  smem[write]="写入"
+  smem[lat]="延迟"
+  smem[ltotal]=7
+  sdisk[title]="六、硬盘测评"
+  sdisk[disk]="硬盘：    "
+  sdisk[dir]="测试设备："
+  sdisk[fio]="Fio 测试： "
+  sdisk[crystal]="Crystal： "
+  sdisk[atto]="ATTO：    "
+  sdisk[read]="读取：    "
+  sdisk[write]="写入：    "
+  sdisk[count]="数量 "
+  sdisk[total]="总容量 "
+  sdisk[used]="已用容量 "
+  sdisk[avail]="可用容量 "
+  sdisk[po]="通电"
+  sdisk[times]="次"
+  sdisk[lf]="寿"
+  sdisk[sp]="备"
+  sdisk[lcount]=2
+  sdisk[ltotal]=3
+  sdisk[lused]=4
+  sdisk[lavail]=4
+  sdisk[lpo]=3
+  sdisk[llf]=1
+  sdisk[lsp]=1
+  smark[title]="七、HQ 硬件加权评分"
+  smark[item]="项目：    "
+  smark[mark]="分数：    "
+  smark[total]="总 分"
+  smark[mem]="内 存"
+  smark[disk]="硬 盘"
+  smark[ltotal]=5
+  smark[lmem]=5
+  smark[ldisk]=5
 }
 show_progress_bar() {
   show_progress_bar_ "$@" 1>&2
@@ -515,27 +323,27 @@ install_dependencies() {
     is_geekbench5=0
   fi
   if [[ $is_dep -eq 0 || $is_geekbench5 -eq 0 ]]; then
-    echo -e "Lacking necessary dependencies."
-    [[ $is_dep -eq 0 ]] && echo -e "Packages $Font_I${Font_Cyan}tar jq curl bc dmidecode sensors pciutils util-linux smartmontools fio$mode_fast_dep$Font_Suffix will be installed using package manager$Font_Suffix."
-    [[ $is_geekbench5 -eq 0 ]] && echo -e "Application $Font_I${Font_Cyan}Geekbench5$Font_Suffix will be downloaded from ${Font_B}Geekbench.com$Font_Suffix and installed to folder /usr/local/bin$Font_Suffix."
+    echo -e "缺少必要依赖。"
+    [[ $is_dep -eq 0 ]] && echo -e "将使用系统包管理器安装 $Font_I${Font_Cyan}tar jq curl bc dmidecode sensors pciutils util-linux smartmontools fio$mode_fast_dep$Font_Suffix。"
+    [[ $is_geekbench5 -eq 0 ]] && echo -e "将从 ${Font_B}Geekbench.com$Font_Suffix 下载 $Font_I${Font_Cyan}Geekbench5$Font_Suffix 并安装到 /usr/local/bin。"
     if [[ $mode_yes -eq 0 ]]; then
-      prompt=$(printf "Continue? (${Font_Green}y$Font_Suffix/${Font_Red}n$Font_Suffix): ")
+      prompt=$(printf "是否继续？(${Font_Green}y$Font_Suffix/${Font_Red}n$Font_Suffix): ")
       read -p "$prompt" choice
       case "$choice" in
         y | Y | yes | Yes | YES)
-          echo "Continue to execute script..."
+          echo "继续执行脚本..."
           ;;
         n | N | no | No | NO)
-          echo "Script exited."
+          echo "脚本已退出。"
           exit 0
           ;;
         *)
-          echo "Invalid input, script exited."
+          echo "输入无效，脚本已退出。"
           exit 1
           ;;
       esac
     else
-      echo -e "Detected parameter $Font_Green-y$Font_Suffix. Continue installation..."
+      echo -e "检测到参数 $Font_Green-y$Font_Suffix，继续安装..."
     fi
     if [[ $is_dep -eq 0 ]]; then
       if [ "$(uname)" == "Darwin" ]; then
@@ -577,14 +385,14 @@ install_dependencies() {
             install_packages "xbps" "xbps-install -Sy"
             ;;
           *)
-            echo "Unsupported distribution: $ID"
+            echo "不支持的发行版：$ID"
             exit 1
             ;;
         esac
       elif [ -n "$PREFIX" ]; then
         install_packages "pkg" "pkg install"
       else
-        echo "Cannot detect distribution because /etc/os-release is missing."
+        echo "无法检测发行版：缺少 /etc/os-release。"
         exit 1
       fi
     fi
@@ -647,7 +455,7 @@ install_geekbench5() {
     if command -v sudo >/dev/null 2>&1; then
       usesudo="sudo"
     else
-      echo "Error: need root privileges to install Geekbench5."
+      echo "错误：安装 Geekbench5 需要 root 权限。"
       return 1
     fi
   fi
@@ -661,13 +469,13 @@ install_geekbench5() {
       pkg_arch="LinuxARMPreview"
       ;;
     *)
-      echo "Unsupported architecture: $(uname -m)"
+      echo "不支持的架构：$(uname -m)"
       return 1
       ;;
   esac
   pkg="Geekbench-$GB_VER-$pkg_arch.tar.gz"
   url="$GB_BASE_URL/$pkg"
-  echo "Downloading Geekbench 5 ($arch) ..."
+  echo "正在下载 Geekbench 5 ($arch) ..."
   tmpdir="$(mktemp -d)" || return 1
   cleanup_local() {
     if [[ -n $tmpdir ]]; then
@@ -689,16 +497,16 @@ install_geekbench5() {
   trap on_int INT
   trap on_term TERM
   if ! curl -L --fail -o "$tmpdir/$pkg" "$url"; then
-    echo "Failed to download Geekbench5."
+    echo "下载 Geekbench5 失败。"
     return 1
   fi
   if ! $usesudo tar -xf "$tmpdir/$pkg" -C /usr/local/bin; then
-    echo "Failed to extract Geekbench5 to /usr/local/bin."
+    echo "解压 Geekbench5 到 /usr/local/bin 失败。"
     return 1
   fi
   local dst_dir="/usr/local/bin/Geekbench-$GB_VER-$pkg_arch"
   if [ ! -d "$dst_dir" ]; then
-    echo "Geekbench directory not found after extraction."
+    echo "解压后未找到 Geekbench 目录。"
     return 1
   fi
   case "$(uname -m)" in
@@ -2515,7 +2323,7 @@ test_disk() {
   try_b=$((df_free * 7 / 10))
   ((try_b < min_b)) && try_b="$min_b"
   ((try_b > max_b)) && try_b="$max_b"
-  echo "Preparing Testing File" >&4
+  echo "正在准备测试文件" >&4
   local size_b
   size_b=$(fio_probe_size "$tf" "$try_b" "$min_b") || return
   if [[ $mode_disk -eq 0 && mode_verbose -eq 0 ]]; then
@@ -4182,11 +3990,11 @@ get_opts() {
         fi
         shift
         ;;
-      -[dloS]*)
+      -[doS]*)
         ERRORcode=1
         shift
         ;;
-      -[fhjnpyDEMV]*)
+      -[fhjnpyDFV]*)
         local opt="$1"
         shift
         for ((i = 1; i < ${#opt}; i++)); do
@@ -4233,12 +4041,6 @@ get_opts() {
         mode_json=1
         shift
         ;;
-      -l)
-        shift
-        [[ $1 == -* ]] && ERRORcode=1 && break
-        YY=$(echo "$1" | tr '[:upper:]' '[:lower:]')
-        shift
-        ;;
       -n)
         mode_no=1
         shift
@@ -4275,10 +4077,6 @@ get_opts() {
         ;;
       -D)
         mode_disk=1
-        shift
-        ;;
-      -E)
-        YY="en"
         shift
         ;;
       -F)
@@ -5136,7 +4934,7 @@ get_ipv6
 [[ -n $NQENV ]] && eval "$NQENV"
 get_opts "$@"
 [[ mode_no -eq 0 ]] && install_dependencies 1>&2
-set_language
+init_text
 if [[ $ERRORcode -ne 0 ]]; then
   echo -ne "\r$Font_B$Font_Red${swarn[$ERRORcode]}$Font_Suffix\n"
   exit $ERRORcode
